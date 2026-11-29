@@ -126,6 +126,18 @@ function jobEvents(log) {
   return { total: log.length, ...counts, reasons: Object.fromEntries(tallies) };
 }
 
+/**
+ * The harness counts outcomes with `groupBy`, which omits zero-count keys, so an absent
+ * `rollback` or `error` is zero, but only beside a valid `commit` count (proof the record is a real
+ * tally). Present values are never normalized: a malformed one stays what `num` makes of it.
+ */
+function outcomes(record) {
+  const figures = pick(record, ["commit", "rollback", "error"]);
+  const tallied = Number.isInteger(figures.commit) && figures.commit >= 0;
+  const zero = (k) => (tallied && isRecord(record) && !Object.hasOwn(record, k) ? 0 : figures[k]);
+  return { ...figures, rollback: zero("rollback"), error: zero("error") };
+}
+
 /** Failures and retries the harness recorded: outcomes, statement error codes, job events. */
 function reliability(scenario) {
   const errors = get(scenario, "statementErrors");
@@ -134,11 +146,7 @@ function reliability(scenario) {
     ? statuses.map((s) => num(get(s, "attempt"))).filter((a) => a !== null)
     : [];
   return {
-    transactionOutcomes: pick(get(scenario, "transactionOutcomes"), [
-      "commit",
-      "rollback",
-      "error",
-    ]),
+    transactionOutcomes: outcomes(get(scenario, "transactionOutcomes")),
     statementErrors: Array.isArray(errors)
       ? {
           total: errors.length,
