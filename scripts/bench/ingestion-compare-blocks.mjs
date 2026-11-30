@@ -16,7 +16,8 @@
 // result's `errors` (unreadable directory, no files): they are not visible here.
 
 import { gapNotes, idleGaps } from "./ingestion-compare-blocks-timing.mjs";
-import { canonical, compareProvenance, isRecord } from "./ingestion-compare-provenance.mjs";
+import { canonical, isRecord } from "./ingestion-compare-provenance.mjs";
+import { compareSessionProvenance } from "./ingestion-compare-provenance-phase.mjs";
 import { parseTime } from "./ingestion-compare-records.mjs";
 
 /** PROPOSED, NOT APPROVED. A = baseline, B = stored-tsv; blocks 4 and 5 are optional. */
@@ -132,7 +133,9 @@ function usableProvenance(r) {
 
 /** A run the loader accepted must carry comparable provenance; otherwise it is a failure. */
 const provenanceNotes = (r) =>
-  r.valid && !usableProvenance(r) ? [note("malformed-provenance", where(r))] : [];
+  (r.valid || r.runId !== null) && !usableProvenance(r)
+    ? [note("malformed-provenance", where(r))]
+    : [];
 
 function runNotes(r) {
   const standing = standingNotes(r);
@@ -187,11 +190,7 @@ function completeness(count) {
 }
 
 function structuralFailures(all, placed, gaps) {
-  const provenance = compareProvenance(
-    placed
-      .filter((r) => r.valid && usableProvenance(r))
-      .map((r) => ({ file: r.file, provenance: r.provenance })),
-  );
+  const provenance = compareSessionProvenance(placed.filter(usableProvenance));
   const timing = gapNotes(gaps, P.idleGapSeconds);
   const notes = all.map(runNotes);
   return {

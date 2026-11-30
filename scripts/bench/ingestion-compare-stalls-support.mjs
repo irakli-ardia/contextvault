@@ -1,5 +1,7 @@
 // Shared fixtures for the stall diagnostic tests: control scenarios as `scenarioMetrics` results.
+
 import { changed, fullScenario } from "./ingestion-compare-fixtures.mjs";
+import { joinByFile as join } from "./ingestion-compare-join.mjs";
 import { scenarioMetrics } from "./ingestion-compare-metrics.mjs";
 import { CONTROL_SCENARIOS } from "./ingestion-compare-server.mjs";
 
@@ -21,22 +23,11 @@ export const flat = (n = 12) => Array.from({ length: n }, (_, i) => run(i + 1));
 export const at = (r, slot) => r.runs.find((x) => x.slot === slot);
 export const codes = (r) => r.reasons.map((x) => x.code);
 
-/**
- * Joins `groupSession().runs` to loader entries by exact `file`, never by array index (the two
- * arrays are ordered differently). Throws on a duplicated or missing file instead of guessing.
- */
+/** Test wrapper over the production join: throws on any association failure it can name. */
 export function joinByFile(runs, entries) {
-  const byFile = new Map();
-  for (const e of entries) {
-    if (byFile.has(e.file)) throw new Error(`duplicate loader file: ${e.file}`);
-    byFile.set(e.file, e);
-  }
-  const seen = new Set();
-  return runs.map((g) => {
-    if (seen.has(g.file)) throw new Error(`duplicate grouped file: ${g.file}`);
-    seen.add(g.file);
-    const entry = byFile.get(g.file);
-    if (entry === undefined) throw new Error(`no loader entry for file: ${g.file}`);
-    return { slot: g.slot, scenarios: entry.metrics };
-  });
+  const { pairs, failures } = join(runs, entries);
+  const bad = failures.find((f) => f.code !== "orphan-loader-entry");
+  if (bad)
+    throw new Error(`${bad.code.replace("missing", "no").replace(/-/g, " ")}: ${bad.detail}`);
+  return pairs.map((p) => ({ slot: p.run.slot, scenarios: p.entry.metrics }));
 }
