@@ -155,6 +155,13 @@
       "when": 1794459116949,
       "tag": "0021_embeddings_search",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796193292012,
+      "tag": "0022_chunks_content_tsv",
+      "breakpoints": true
     }
   ]
 }

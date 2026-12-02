@@ -42,6 +42,7 @@ export const EXPECTED_GRANTS: Record<string, readonly string[]> = {
     "content",
     "start_offset",
     "end_offset",
+    "content_tsv", // migration 0022: stored to_tsvector('simple', content), read by keyword search
   ].map((c) => `SELECT(${c})`),
   "public.chunk_embeddings": ["SELECT"],
   // Insert only, and not available_at, dispatched_at or created_at: an entry is always due and live.

@@ -23,6 +23,7 @@ import {
 import { sections } from "./sections";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 // Same posture as sections: written once by activation, insert-only for the worker, nothing for
 // the application role yet. Identity is version + strategy + ordinal, so a replayed activation
@@ -38,6 +39,11 @@ export const chunks = pgTable(
     strategyVersion: integer("strategy_version").notNull(),
     ordinal: integer("ordinal").notNull(),
     content: text("content").notNull(),
+    // Keyword search reads this instead of recomputing to_tsvector per row (ADR 0012, migration
+    // 0022). Stored and database-generated: no role writes it, and there is deliberately no index.
+    contentTsv: tsvector("content_tsv")
+      .notNull()
+      .generatedAlwaysAs(sql`to_tsvector('simple'::regconfig, content)`),
     contentSha256: bytea("content_sha256").notNull(),
     tokenCount: integer("token_count").notNull(),
     startOffset: integer("start_offset").notNull(),
