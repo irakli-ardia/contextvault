@@ -1,8 +1,10 @@
 // The four alternatives under test. The query is never copied: the production statement is
-// rendered by the repository itself, and a stored-column variant only swaps the tsvector
-// expression for the column, so ranking and matching semantics cannot drift from production.
+// rendered by the repository itself. Production now reads the stored column (migration 0022), so
+// the stored variants run it unchanged and the expression variants restore the former per-row
+// expression, which keeps ranking and matching semantics from drifting from production.
 
 const EXPRESSION = "to_tsvector('simple', c.content)";
+const COLUMN = "c.content_tsv";
 export const ADD_COLUMN =
   "alter table chunks add column content_tsv tsvector generated always as (to_tsvector('simple', content)) stored";
 
@@ -16,17 +18,23 @@ export const RESET = [
   "vacuum full chunks",
 ];
 
-/** The production statement with its two tsvector expressions replaced by the stored column. */
-export function useStoredColumn(sql) {
-  const parts = sql.split(EXPRESSION);
+/** The production statement with its two stored-column reads replaced by the former expression. */
+export function useFormerExpression(sql) {
+  const parts = sql.split(COLUMN);
   if (parts.length !== 3) {
-    throw new Error(`expected 2 occurrences of the tsvector expression, found ${parts.length - 1}`);
+    throw new Error(`expected 2 occurrences of the stored column, found ${parts.length - 1}`);
   }
-  return parts.join("c.content_tsv");
+  return parts.join(EXPRESSION);
 }
 
 export const VARIANTS = [
-  { key: "baseline", label: "Current implementation", build: [], indexes: [], rewrite: (s) => s },
+  {
+    key: "baseline",
+    label: "Former expression (before 0022)",
+    build: [],
+    indexes: [],
+    rewrite: useFormerExpression,
+  },
   {
     key: "gin_expression",
     label: "GIN expression index",
@@ -34,7 +42,7 @@ export const VARIANTS = [
       "create index kw_exp_gin_expression on chunks using gin (to_tsvector('simple', content))",
     ],
     indexes: ["kw_exp_gin_expression"],
-    rewrite: (s) => s,
+    rewrite: useFormerExpression,
   },
   {
     key: "stored",
@@ -42,7 +50,7 @@ export const VARIANTS = [
     build: [ADD_COLUMN, GRANT_COLUMN],
     indexes: [],
     column: "content_tsv",
-    rewrite: useStoredColumn,
+    rewrite: (s) => s,
   },
   {
     key: "stored_gin",
@@ -54,6 +62,6 @@ export const VARIANTS = [
     ],
     indexes: ["kw_exp_gin_stored"],
     column: "content_tsv",
-    rewrite: useStoredColumn,
+    rewrite: (s) => s,
   },
 ];

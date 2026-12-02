@@ -13,7 +13,7 @@ import {
 import {
   ADD_COLUMN,
   GRANT_COLUMN,
-  useStoredColumn,
+  useFormerExpression,
   VARIANTS,
 } from "./keyword-experiment-variants.mjs";
 
@@ -156,15 +156,15 @@ describe("assertAppRole", () => {
 });
 
 describe("variants", () => {
-  const statement =
-    "select ts_rank_cd(to_tsvector('simple', c.content), q) from chunks c where to_tsvector('simple', c.content) @@ q";
-  it("swaps both tsvector expressions for the stored column", () => {
-    const sql = useStoredColumn(statement);
-    expect(sql).toBe("select ts_rank_cd(c.content_tsv, q) from chunks c where c.content_tsv @@ q");
+  const statement = "select ts_rank_cd(c.content_tsv, q) from chunks c where c.content_tsv @@ q";
+  it("restores the former expression in both places", () => {
+    expect(useFormerExpression(statement)).toBe(
+      "select ts_rank_cd(to_tsvector('simple', c.content), q) from chunks c where to_tsvector('simple', c.content) @@ q",
+    );
   });
-  it("refuses a statement that no longer has exactly two expressions", () => {
-    expect(() => useStoredColumn("select 1")).toThrow(/expected 2/);
-    expect(() => useStoredColumn(`${statement} ${statement}`)).toThrow(/expected 2/);
+  it("refuses a statement that no longer has exactly two stored-column reads", () => {
+    expect(() => useFormerExpression("select 1")).toThrow(/expected 2/);
+    expect(() => useFormerExpression(`${statement} ${statement}`)).toThrow(/expected 2/);
   });
   it("covers the baseline and three candidates", () => {
     expect(VARIANTS.map((v) => v.key)).toEqual([
@@ -173,7 +173,6 @@ describe("variants", () => {
       "stored",
       "stored_gin",
     ]);
-    expect(VARIANTS[0].rewrite(statement)).toBe(statement);
   });
 });
 
@@ -198,7 +197,7 @@ describe("variant construction", () => {
 });
 
 describe("against the production statement", () => {
-  it("rewrites the keyword SQL the repository really renders", async () => {
+  it("renders the stored column, and each variant measures its intended implementation", async () => {
     // Source is imported directly (no build step), so this stays fast and deterministic.
     const { createSearchRepository } = await import(
       "../../packages/db/src/repositories/retrieval/search-repository.ts"
@@ -215,9 +214,19 @@ describe("against the production statement", () => {
       },
     };
     await createSearchRepository(executor).keyword({ workspaceId: "w", query: "q", limit: 5 });
-    const stored = useStoredColumn(rendered);
-    expect(stored).not.toContain("to_tsvector");
-    expect(stored.match(/c\.content_tsv/g)).toHaveLength(2);
-    expect(stored).toContain("websearch_to_tsquery('simple'");
+    expect(rendered).not.toContain("to_tsvector");
+    expect(rendered.match(/c\.content_tsv/g)).toHaveLength(2);
+    expect(rendered).toContain("websearch_to_tsquery('simple'");
+
+    for (const variant of VARIANTS) {
+      const sql = variant.rewrite(rendered);
+      if (variant.column) {
+        expect(sql, variant.key).toBe(rendered);
+      } else {
+        expect(sql, variant.key).not.toContain("content_tsv");
+        expect(sql.match(/to_tsvector\('simple', c\.content\)/g), variant.key).toHaveLength(2);
+        expect(sql, variant.key).toContain("websearch_to_tsquery('simple'");
+      }
+    }
   });
 });

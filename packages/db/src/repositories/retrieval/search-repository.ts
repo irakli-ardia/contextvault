@@ -55,17 +55,18 @@ export function createSearchRepository(executor: Executor): SearchRepository {
     },
 
     async keyword({ workspaceId, query, limit }) {
-      // The 'simple' regconfig is a literal in both places so a later expression index applies.
-      // websearch_to_tsquery never raises on user input; a query without lexemes matches nothing.
+      // c.content_tsv is the stored to_tsvector('simple', content) (ADR 0012, migration 0022), so
+      // no vector is computed per row. websearch_to_tsquery never raises on user input; a query
+      // without lexemes matches nothing.
       // A purely negated query ("-term") matches every chunk lacking the term with rank 0, so only
       // positively ranked matches are evidence.
       const { rows } = await executor.execute<Row>(sql`
         select * from (
           select ${columns},
-                 ts_rank_cd(to_tsvector('simple', c.content), websearch_to_tsquery('simple', ${query})) as score
+                 ts_rank_cd(c.content_tsv, websearch_to_tsquery('simple', ${query})) as score
           ${authorizedChunks}
           where ${authorizedWhere(workspaceId)}
-            and to_tsvector('simple', c.content) @@ websearch_to_tsquery('simple', ${query})
+            and c.content_tsv @@ websearch_to_tsquery('simple', ${query})
         ) ranked
         where score > 0
         order by score desc, chunk_id
