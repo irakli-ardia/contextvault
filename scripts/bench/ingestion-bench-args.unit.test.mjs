@@ -77,6 +77,7 @@ describe("--schema", () => {
     expect(parseArgs(["run", "--execute"]).schema).toBe("baseline");
     expect(parseArgs(["run", "--execute", "--schema=stored-tsv"]).schema).toBe("stored-tsv");
     expect(parseArgs(["plan", "--schema=baseline"]).schema).toBe("baseline");
+    expect(parseArgs(["run", "--execute", "--schema=migrated-0022"]).schema).toBe("migrated-0022");
   });
   it("combines with --smoke and --server-stats without changing them", () => {
     expect(
@@ -88,7 +89,7 @@ describe("--schema", () => {
     });
   });
   it.each([
-    [["run", "--schema=gin"], /not baseline or stored-tsv/],
+    [["run", "--schema=gin"], /not baseline, stored-tsv or migrated-0022/],
     [["run", "--schema="], /needs one value/],
     [["run", "--schema"], /needs one value/],
     [["run", "--schema=baseline", "--schema=stored-tsv"], /given twice/],

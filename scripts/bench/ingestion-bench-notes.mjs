@@ -56,9 +56,11 @@ const BASELINE_SCHEMA_ONLY = LIMITATIONS.at(-1);
 const STORED_TSV_ONLY =
   "The run is of the stored-tsv arm only: the ADR 0012 content_tsv column (STORED, no index) was added by the harness after the migrations. It is not compared with the baseline arm here; any comparison is made across separate runs and is not measured by this run.";
 
+const MIGRATED_ONLY =
+  "The run is of the migrated-0022 schema only: the content_tsv column (STORED, no index) comes from migration 0022 and the harness applied no DDL. It is not compared with any other schema here, and it is not a baseline or stored-tsv arm, so its figures must not be paired with those arms' runs.";
+const ONLY = { "stored-tsv": STORED_TSV_ONLY, "migrated-0022": MIGRATED_ONLY };
+
 export function limitationsFor(serverStats, schema = "baseline") {
-  const base = LIMITATIONS.map((l) =>
-    l === BASELINE_SCHEMA_ONLY && schema === "stored-tsv" ? STORED_TSV_ONLY : l,
-  );
+  const base = LIMITATIONS.map((l) => (l === BASELINE_SCHEMA_ONLY ? (ONLY[schema] ?? l) : l));
   return serverStats ? [...base.filter((l) => l !== NO_SERVER_TIME), ...SERVER_STATS_LIMITS] : base;
 }

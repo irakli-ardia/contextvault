@@ -6,7 +6,12 @@
 
 import { assertStackIdentity } from "./retrieval-guard.mjs";
 
+// The two experimental arms: baseline and stored-tsv add or lack the column themselves, so they are
+// the only ones the offline A/B comparison accepts. `migrated-0022` measures the schema the current
+// migrations create (0022 included) with no DDL; a comparison must not read it as either arm.
 export const SCHEMA_ARMS = ["baseline", "stored-tsv"];
+export const MIGRATED_ARM = "migrated-0022";
+export const RUN_ARMS = [...SCHEMA_ARMS, MIGRATED_ARM];
 
 // ADR 0012, verbatim in meaning. STORED is explicit (PostgreSQL 18 defaults to virtual) and there is
 // deliberately no index. One string, so the simple protocol runs both statements in one transaction.
@@ -73,10 +78,11 @@ function assertSession({ session }) {
   if (session.super || session.bypassRls) refuse("owner session bypasses row-level security");
 }
 
-function assertStart(before) {
+function assertStart(before, arm) {
   assertSession(before);
   const { rls, column, selectable } = before;
   if (!rls?.enabled || !rls.forced) refuse("chunks RLS not forced");
+  if (arm === MIGRATED_ARM) return;
   if (column !== null) refuse("content_tsv exists before the arm was applied");
   if (selectable.worker.includes("content_tsv")) refuse("worker can already read content_tsv");
 }
@@ -108,6 +114,19 @@ export function verifyStored(before, after) {
     refuse("row-level security changed");
 }
 
+/** The migrated schema as shipped: the column, the app-only grant and no index; nothing was applied. */
+export function verifyMigrated(snapshot) {
+  verifyColumn(snapshot.column);
+  if (snapshot.indexed) refuse("content_tsv is indexed");
+  if (!snapshot.selectable.app.includes("content_tsv")) refuse("application role cannot read it");
+  if (snapshot.selectable.worker.includes("content_tsv")) refuse("worker role can read it");
+  if (
+    snapshot.updatable.app.includes("content_tsv") ||
+    snapshot.updatable.worker.includes("content_tsv")
+  )
+    refuse("a role can update content_tsv");
+}
+
 export function verifyBaseline(after) {
   if (after.column !== null) refuse("content_tsv exists in the baseline arm");
 }
@@ -124,16 +143,17 @@ const session = (owner) => async (sql) => {
  * Throws on any failure; `state.schema.verified` is true only after every check passed.
  */
 export async function applySchemaArm({ owner, marker, arm, state }) {
-  if (!SCHEMA_ARMS.includes(arm)) refuse("unknown arm");
+  if (!RUN_ARMS.includes(arm)) refuse("unknown arm");
   state.schema = { arm, verified: false };
   try {
     await assertStackIdentity(owner, marker);
     const run = session(owner);
     const before = await run(SNAPSHOT_SQL);
-    assertStart(before);
+    assertStart(before, arm);
     if (arm === "stored-tsv") await run(STORED_TSV_DDL);
     const after = await run(SNAPSHOT_SQL);
     if (arm === "stored-tsv") verifyStored(before, after);
+    else if (arm === MIGRATED_ARM) verifyMigrated(after);
     else verifyBaseline(after);
     state.schema = {
       arm,

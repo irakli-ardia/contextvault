@@ -2,7 +2,7 @@
 // errors, so the recorded configuration is exactly what was asked for.
 
 import { join, resolve } from "node:path";
-import { SCHEMA_ARMS } from "./ingestion-bench-schema.mjs";
+import { RUN_ARMS } from "./ingestion-bench-schema.mjs";
 import { insideRepository } from "./keyword-experiment-args.mjs";
 
 const root = new URL("../../", import.meta.url).pathname;
@@ -23,7 +23,7 @@ export const MAX_ROUNDS = 9;
 
 const usage = (why) =>
   new Error(
-    `${why}\nusage: plan | run --execute [--smoke] [--server-stats] [--repeats=1..20] [--rounds=3|6|9] [--schema=baseline|stored-tsv] [--out=<file.json>] | cleanup`,
+    `${why}\nusage: plan | run --execute [--smoke] [--server-stats] [--repeats=1..20] [--rounds=3|6|9] [--schema=baseline|stored-tsv|migrated-0022] [--out=<file.json>] | cleanup`,
   );
 
 function integer(name, text, fallback) {
@@ -83,7 +83,8 @@ export function parseArgs(argv) {
   }
   const { execute, smoke, out } = given;
   const schema = given.schema ?? "baseline";
-  if (!SCHEMA_ARMS.includes(schema)) throw usage("--schema is not baseline or stored-tsv");
+  if (!RUN_ARMS.includes(schema))
+    throw usage("--schema is not baseline, stored-tsv or migrated-0022");
   const serverStats = given["server-stats"] === true;
   return {
     command,

@@ -30,6 +30,10 @@ export function plan({ smoke, repeats, rounds, serverStats, schema }) {
     lines.push(
       "schema arm stored-tsv: ADR 0012 stored generated column added by the owner role in this run's own container, after migrations and before any document, then verified in the catalog",
     );
+  if (schema === "migrated-0022")
+    lines.push(
+      "schema arm migrated-0022: the schema the current migrations create, including 0022; no DDL is applied, and the content_tsv column, grants and absence of an index are verified in the catalog",
+    );
   if (!serverStats) return lines;
   return [
     ...lines,
