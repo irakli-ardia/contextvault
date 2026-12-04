@@ -1,6 +1,65 @@
 # Retrieval performance
 
-Measured on the repository's isolated test stack with `scripts/bench/retrieval-bench.mjs`. Raw numbers: [`benchmarks/retrieval/results.json`](../benchmarks/retrieval/results.json) (full plans at limit 50) and [`report.md`](../benchmarks/retrieval/report.md), which is rendered from the JSON (a unit test checks that they agree). Everything below is either a measurement or is labelled as inference or not measured.
+The historical baseline below was measured on the repository's isolated test stack with `scripts/bench/retrieval-bench.mjs`. Raw numbers: [`benchmarks/retrieval/results.json`](../benchmarks/retrieval/results.json) (full plans at limit 50) and [`report.md`](../benchmarks/retrieval/report.md), which is rendered from the JSON (a unit test checks that they agree). Everything below is either a measurement or is labelled as inference or not measured.
+
+## Current results: stored `content_tsv` (migration 0022)
+
+The sections from [Method](#method) down are the **historical baseline**: keyword search computed `to_tsvector('simple', content)` for every row. They are kept unchanged and still describe those runs. This section covers the code after migration `0022` and the keyword SQL switch (`e1609be`). Raw files, checksums and provenance: [`benchmarks/retrieval/stored-tsv/`](../benchmarks/retrieval/stored-tsv/README.md) and [`benchmarks/ingestion/`](../benchmarks/ingestion/README.md#migrated-0022-run-stored-content_tsv).
+
+### What changed and why
+
+The baseline showed keyword search scanning the whole workspace and recomputing a tsvector per row, which reached the 15 s `statement_timeout` between 10,000 and 50,000 chunks, and hybrid search inherits that cost. [ADR 0012](adr/0012-keyword-search-storage.md) (status: proposed) chose to store the tsvector: migration `0022` adds `chunks.content_tsv`, a generated stored column with the same expression, and the keyword statement reads it. There is **no index**, and the query, ranking and authorization are unchanged. The tested schema is the isolated test stack after all migrations (called "migrated-0022" in the ingestion harness).
+
+### What was measured
+
+Same harness and method as the baseline ([Method](#method)), run as the application role with row-level security, warm cache, 7 timed runs per statement, one laptop (Apple M1 Pro, PostgreSQL 18.6, pgvector 0.8.7), synthetic text and random vectors, one workspace of 50 documents. Sizes:
+
+- **56,000 chunks (K1/H1):** about a full workspace (50 documents x 1,113 chunks).
+- **100,000 chunks (K2/H2):** above the normal single-workspace quota (50 live documents, at most about 71,500 chunks by the text bound). It is a stress tier for the global table, not a state one workspace can reach. Three independent runs.
+
+Query cases: `rare`, `mid`, `common` (50 % of chunks), `and`, `phrase` and `absent`, at limit 5 and 50. Hybrid is vector 50 + keyword 50 plus `fuseRrf`, at repository level (no HTTP, authentication or embedder).
+
+### Keyword and hybrid results (wall time in ms, including the transaction and tenant-context round trips)
+
+| Tier | Keyword, highest case median | Keyword, highest single run | Hybrid, highest case median | Hybrid, highest single run | Timeouts |
+| --- | --- | --- | --- | --- | --- |
+| 56,000 (K1/H1), 1 run | 603 (`common`, limit 5) | 670 | 1,705 (`rare`) | 1,996 | 0 |
+| 100,000 (K2/H2), run 1 | 974 (`common`, limit 50) | 1,111 | 3,760 (`common`) | 3,795 | 0 |
+| 100,000, run 2 | 1,154 (`common`, limit 5) | 1,416 | 3,769 (`absent`) | 4,386 | 0 |
+| 100,000, run 3 | 1,032 (`common`, limit 50) | 1,322 | 3,008 (`common`) | 3,220 | 0 |
+
+At 56,000 chunks every keyword case had a median of 366-603 ms and every hybrid case 1,234-1,705 ms. At 100,000 chunks every keyword case had a median of 657-1,154 ms and every hybrid case 2,222-3,769 ms across the three runs. Exact vector search, which dominates hybrid, took a median of 816-879 ms at 56,000 chunks and 1,558-2,027 ms at 100,000. Statements over 2 s are timed only twice, so at 100,000 chunks every hybrid case and some vector measurements (limit 5 and 50 in run 1, limit 50 in run 2) have n=2; for those, the reported "median" is the arithmetic mean of the two observations.
+
+All cases completed in every run. Targets K1 (p50 at most 1.5 s, max at most 3 s) and H1 (p50 at most 5 s, max at most 8 s) are met at 56,000 chunks and K2/H2 (no timeout) at 100,000, but those targets are **provisional proposals** from the private rollout plan. No owner has approved a threshold, and no 100,000-chunk latency threshold exists (only "zero timeouts" was proposed).
+
+### Ingestion on the migrated schema (I2)
+
+One clean-tree run of the ingestion harness on the migrated schema (commit `be3458782170898804b3474476744c520bc9146e`, `--server-stats` on): at concurrency 2 (the production default), 20 of 20 maximum-size documents were `ready` in each of three rounds, 60 of 60 overall, with no statement error or timeout. The largest server-side statement over the whole run was 1,199 ms and the largest activation transaction 5,554 ms, both in a concurrency-4 round; in the concurrency-2 rounds they were 1,180 ms and 3,144 ms. This shows ingestion **completes** on the migrated schema. It is one run with statement statistics enabled, so it is **not** a measurement of ingestion speed or of a speedup or slowdown against the [earlier baseline](../benchmarks/ingestion/README.md).
+
+### Context from the baseline, not a controlled comparison
+
+At 50,000 chunks the baseline's keyword cases took 11.2-13.9 s where they finished and `common` timed out, and at 100,000 every keyword and hybrid case timed out. An exploratory run at 100,000 chunks with a different harness ([`benchmarks/keyword-search/`](../benchmarks/keyword-search/README.md)) reported keyword medians of 1,756-2,107 ms. These runs used different code, harnesses, sizes, run counts and measurement methods, so this document does **not** compute a speedup or percentage from them.
+
+### Limits and reproducibility
+
+- Synthetic data, random vectors, warm caches, a single user, one laptop and one PostgreSQL build. No concurrency, write load, cold cache or real text; this is not a production performance claim.
+- The 56,000-chunk result is one run; 100,000 chunks has three runs, whose keyword medians vary by up to about 1.2x for the same case (for example `common` at limit 5: 961-1,154 ms) and whose hybrid medians vary by up to about 1.7x (for example `absent`: 2,224-3,769 ms).
+- The retrieval harness did not record a commit or working-tree state. The tested commit is inferred to be `e1609be` (see the [provenance note](../benchmarks/retrieval/stored-tsv/README.md#provenance)); a clean tree is not recorded. The ingestion run records its clean commit.
+- Not run: the ABBA ingestion comparison and the rewrite rehearsal for any populated database. No before/after ingestion claim is made.
+- Data is deterministic (dataset digests match across the three 100,000-chunk runs); timings are not.
+
+### Run it locally
+
+```
+CV_TEST_ENV_DIR=<dir> node scripts/test-stack/with-test-stack.mjs \
+  node scripts/bench/retrieval-bench.mjs --sizes=56000 --out=<empty dir>
+CV_TEST_ENV_DIR=<dir> node scripts/test-stack/with-test-stack.mjs \
+  node scripts/bench/retrieval-bench.mjs --sizes=100000 --out=<empty dir>
+node scripts/bench/ingestion-bench.mjs run --execute --server-stats --repeats=10 --rounds=3 \
+  --schema=migrated-0022 --out=<file>.json
+```
+
+The retrieval script runs only inside the test-stack wrapper and writes `results.json` and `report.md`; the ingestion command creates and removes its own containers (Docker required). Neither touches the development database. See [local setup](local-setup.md) for the prerequisites and `benchmarks/*/README.md` for each harness's limits.
 
 ## Method
 

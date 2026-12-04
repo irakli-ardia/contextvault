@@ -17,6 +17,7 @@
       "!benchmarks/orphan-discovery/clustered-results.json",
       "!benchmarks/orphan-discovery/clustered-plans.json",
       "!benchmarks/keyword-search/*.json",
+      "!benchmarks/retrieval/stored-tsv/**/*.json",
       "!benchmarks/ingestion/*.json"
     ]
   },
