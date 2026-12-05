@@ -18,7 +18,8 @@
       "!benchmarks/orphan-discovery/clustered-plans.json",
       "!benchmarks/keyword-search/*.json",
       "!benchmarks/retrieval/stored-tsv/**/*.json",
-      "!benchmarks/ingestion/*.json"
+      "!benchmarks/ingestion/*.json",
+      "!benchmarks/ingestion/migrated-0022/*.json"
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },

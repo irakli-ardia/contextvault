@@ -42,11 +42,11 @@ The documents are deterministic; timings are not. Chunks per document were ident
 
 ## Migrated 0022 run (stored `content_tsv`)
 
-One run of the same harness against the schema produced by migration `0022` (a stored generated `content_tsv tsvector` column, no index), taken after the files above and published separately. It is **not** a before/after comparison: it is a single run with `--server-stats` on, the files above were taken without it and at another commit, and the harness limitations say its figures must not be paired with other schema arms. It supports "ingestion completes on the migrated schema", not any change in ingestion speed.
+One run of the same harness against the schema produced by migration `0022` (a stored generated `content_tsv tsvector` column, no index), taken after the files above and published separately in the `migrated-0022/` subdirectory, so the comparison tooling that reads this directory never loads it as a baseline run. It is **not** a before/after comparison: it is a single run with `--server-stats` on, the files above were taken without it and at another commit, and the harness limitations say its figures must not be paired with other schema arms. It supports "ingestion completes on the migrated schema", not any change in ingestion speed.
 
 | File | Run ID | Completed (UTC) | SHA-256 |
 | --- | --- | --- | --- |
-| `ingestion-migrated-0022-clean.json` | `46864993` | 2026-12-03 06:41 | `7a98d5170d449590e57b982c73489380afa224cacb26558da96c8bc0b9d19697` |
+| `migrated-0022/ingestion-migrated-0022-clean.json` | `46864993` | 2026-12-03 06:41 | `7a98d5170d449590e57b982c73489380afa224cacb26558da96c8bc0b9d19697` |
 
 - **Provenance:** `status: complete`, commit `be3458782170898804b3474476744c520bc9146e`, `workingTreeDirty: false`, no dirty files. The schema block records `arm: migrated-0022`, `verified: true`, no harness DDL, and the column as `tsvector`, generated stored, not null, `to_tsvector('simple'::regconfig, content)`. Both containers were removed and `cleanup.verified` is true. An earlier dirty-tree run of the same harness is not published.
 - **Command:** `node scripts/bench/ingestion-bench.mjs run --execute --server-stats --repeats=10 --rounds=3 --schema=migrated-0022 --out=<file>.json`. The harness creates its own disposable PostgreSQL and Redis containers and removes them at the end. Configuration and environment are as above (2 CPUs and 4 GB for PostgreSQL, one worker process on the host).
