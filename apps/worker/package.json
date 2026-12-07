@@ -8,21 +8,21 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1164.0",
+    "@aws-sdk/client-s3": "3.1184.0",
     "@contextvault/ai": "workspace:*",
     "@contextvault/config": "workspace:*",
     "@contextvault/db": "workspace:*",
     "@contextvault/domain": "workspace:*",
     "@contextvault/ingestion": "workspace:*",
     "@contextvault/storage": "workspace:*",
-    "bullmq": "6.7.1",
+    "bullmq": "6.7.12",
     "drizzle-orm": "0.45.4",
-    "ioredis": "6.0.0",
+    "ioredis": "6.1.1",
     "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
     "@types/pg": "8.23.1",
-    "tsdown": "0.23.7"
+    "tsdown": "0.23.8"
   }
 }
