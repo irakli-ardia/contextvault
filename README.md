@@ -1,6 +1,6 @@
 # ContextVault
 
-An evidence-first retrieval workbench: ingest technical documents, compare keyword, vector, and hybrid retrieval and chunking strategies, and get answers whose citations resolve to source spans, or an explicit abstention when the evidence is insufficient.
+An evidence-first retrieval workbench: ingest technical documents, compare keyword, vector, and hybrid retrieval, and get answers whose citations resolve to source spans, or an explicit abstention when the evidence is insufficient.
 
 **Status:** working retrieval workbench with document upload, keyword, vector and hybrid search, and answers with citations. Not security-reviewed for public deployment (see the threat model).
 
