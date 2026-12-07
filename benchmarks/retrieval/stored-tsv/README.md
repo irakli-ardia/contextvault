@@ -22,6 +22,21 @@ Each directory holds `results.json` and the `report.md` rendered from it.
 | `k2-h2-100k-run3/results.json` | `dc67badf48467229e6b137b59cca0ca91d59a594710eb32ab77f1cb78ee988a0` |
 | `k2-h2-100k-run3/report.md` | `6cb5f4b06bfa094cb5a2ce72191b3ed9f57f8ec35661eaf974d173925fd11b51` |
 
+## Headline numbers
+
+Wall time in ms (transaction and tenant-context round trips included), median of 7 timed runs unless noted; range = lowest to highest case median over the six keyword and hybrid cases at limit 5 and 50, read from each directory's `report.md`. Zero timeouts in every `results.json`.
+
+| Directory | Keyword | Hybrid | Exact vector | Notes |
+| --- | --- | --- | --- | --- |
+| `k1-h1-56k/` | 366-603 | 1,234-1,705 | 816-879 | n=7 |
+| `k2-h2-100k-run1/` | 657-974 | 2,248-3,760 | 2,004-2,027 | hybrid and vector n=2 (mean of two) |
+| `k2-h2-100k-run2/` | 657-1,154 | 2,222-3,769 | 1,839-2,018 | hybrid n=2, vector n=7 or 2 |
+| `k2-h2-100k-run3/` | 659-1,032 | 2,224-3,008 | 1,558-1,805 | hybrid n=2, vector n=7 |
+
+Limits: one laptop, warm cache, synthetic text, random vectors, one run at 56,000 chunks. The latency targets for these tiers are provisional proposals from the project plan, not owner-approved. These runs are not a like-for-like comparison with the per-row `to_tsvector` baseline in the parent directory (different tiers, run and harness revision).
+
+Note: each `report.md` still prints the heading "Keyword (`to_tsvector('simple', content) @@ …`)", which is fixed text in the renderer; the `EXPLAIN` plans in `results.json` rank by `content_tsv` (see Provenance).
+
 ## Provenance
 
 - **Schema:** the isolated test stack's database after all migrations, including `0022_chunks_content_tsv.sql` (a stored generated `tsvector` column, no index). The `EXPLAIN` plans in every `results.json` rank by `c.content_tsv`.
